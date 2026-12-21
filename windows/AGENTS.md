@@ -93,13 +93,16 @@ pixel-perfect (`App.NewWindow()`).
   `ContentDialog`s live outside `Root`'s tree, so their ESC never collides.
 - A file dropped onto the `WebView2` (which navigates away like Edge, before any
   XAML handler): `NavigationStarting` cancels `file://` navigations (except the
-  JSON tree preview's own temp file, allow-listed by path) and opens the file as
+  preview temp file's own navigation, allow-listed by path) and opens the file as
   a tab instead.
-- JSON tree preview is served from a temp file
-  (`%LocalAppData%\FluentNotepad\preview\json-preview-<pid>.html`, `?v=`-busted):
-  `NavigateToString` caps HTML at 2 MB and the tree payload can exceed the source.
+- Tree/CSV previews — and Markdown HTML over 1M chars — are served from a temp
+  file (`%LocalAppData%\FluentNotepad\preview\preview-<pid>.html`, `?v=`-busted):
+  `NavigateToString` rejects HTML past ~1.5M chars with `E_INVALIDARG`
+  ("Parametro non corretto"; measured: 1.34M chars OK, 1.60M fails). The tree
+  payload can exceed the source, and a local Markdown image embedded as a
+  data-URI blows past the cap on its own (a 1.5 MB PNG is ~2.1M chars).
 - Each `MainWindow` is independent (tabs, highlight, busy); they share only
-  `settings.json` and the preview temp file (`fluent_preview_<pid>.html`).
+  `settings.json` and the preview temp file (`preview-<pid>.html`).
 - `TabView` never removes the tab by itself: remove manually (also on Cancel).
 - `AppWindow.Closing` has no deferral: confirm-with-`Cancel=true` + `Close()` pattern after dialogs (`_closeConfirmed`).
 - `Microsoft.UI.Dispatching.DispatcherQueueTimer` must be fully qualified: bare `DispatcherQueueTimer` resolves `Windows.System` and breaks the build (CS0029).

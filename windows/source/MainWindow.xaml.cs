@@ -504,9 +504,9 @@ public sealed partial class MainWindow : Window
     // ================= MARKDOWN PREVIEW (WebView2) =================
     private readonly SemaphoreSlim _webLock = new(1, 1);
     private string _lastWebError = "";
-    // JSON tree HTML is served from a temp file (not NavigateToString, capped at
-    // 2 MB): the payload can exceed the source size.
-    private string? _treePreviewFile;
+    // Tree/CSV HTML (and large Markdown, see TryRenderAsync) is served from a
+    // temp file: NavigateToString rejects oversize HTML with E_INVALIDARG.
+    private string? _previewFile;
     private int _previewSeq;
     private Microsoft.Web.WebView2.Core.CoreWebView2? _hookedCore;
 
@@ -598,9 +598,9 @@ public sealed partial class MainWindow : Window
                     DocKind.Toml => TomlPreviewHtml.Build(text, _dark, size, DisplayName(doc), doc.JsonOpen, WrapOn()),
                     _ => IniPreviewHtml.Build(text, _dark, size, DisplayName(doc), doc.JsonOpen, WrapOn()),
                 };
-                string file = TreePreviewPath();
+                string file = PreviewTempPath();
                 File.WriteAllText(file, html);
-                _treePreviewFile = file;
+                _previewFile = file;
                 // Query busts the cache: same file, new content must re-navigate.
                 PreviewView.CoreWebView2.Navigate(new Uri(file).AbsoluteUri + "?v=" + (++_previewSeq));
             }
@@ -608,7 +608,22 @@ public sealed partial class MainWindow : Window
             {
                 string html = MarkdownHtml.Build(GetEditorText(doc.Editor), baseDir, _dark, size,
                     DisplayName(doc), WrapOn());
-                PreviewView.CoreWebView2.NavigateToString(html);
+                // NavigateToString rejects HTML past ~1.5M chars with E_INVALIDARG
+                // ("Parametro non corretto"; measured: 1.34M ok, 1.60M fails). A
+                // local image embedded as data-URI blows past it on its own
+                // (a 1.5 MB PNG is ~2.1M chars of base64), so large pages go
+                // through the temp file like the tree previews.
+                if (html.Length > 1_000_000)
+                {
+                    string file = PreviewTempPath();
+                    File.WriteAllText(file, html);
+                    _previewFile = file;
+                    PreviewView.CoreWebView2.Navigate(new Uri(file).AbsoluteUri + "?v=" + (++_previewSeq));
+                }
+                else
+                {
+                    PreviewView.CoreWebView2.NavigateToString(html);
+                }
             }
             PreviewView.Visibility = Visibility.Visible;
             return true;
@@ -622,14 +637,15 @@ public sealed partial class MainWindow : Window
         if (GetActiveDoc() is { } d) ShowPreview(d, true);
     }
 
-    // The temp file backing the tree previews (see windows/AGENTS.md): shared
-    // per process, versioned by query. Allow-listed in Preview_NavigationStarting.
-    private static string TreePreviewPath()
+    // The temp file backing the file-served previews (tree/CSV, large
+    // Markdown; see windows/AGENTS.md): shared per process, versioned by
+    // query. Allow-listed in Preview_NavigationStarting.
+    private static string PreviewTempPath()
     {
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "FluentNotepad", "preview");
         Directory.CreateDirectory(dir);
-        return Path.Combine(dir, $"tree-preview-{Environment.ProcessId}.html");
+        return Path.Combine(dir, $"preview-{Environment.ProcessId}.html");
     }
 
     private static void CopyText(string text)
@@ -774,9 +790,10 @@ public sealed partial class MainWindow : Window
             string local;
             try { local = new Uri(uri).LocalPath; }
             catch { return; }
-            // Our own tree preview page (temp file): let it load, never open as a tab.
-            if (_treePreviewFile != null &&
-                string.Equals(local, _treePreviewFile, StringComparison.OrdinalIgnoreCase)) return;
+            // Our own temp preview page (tree/CSV, large Markdown): let it
+            // load, never open as a tab.
+            if (_previewFile != null &&
+                string.Equals(local, _previewFile, StringComparison.OrdinalIgnoreCase)) return;
             if (!File.Exists(local)) return;
             e.Cancel = true;
             // Deferred: we are inside the navigation callback, don't reshuffle tabs here.

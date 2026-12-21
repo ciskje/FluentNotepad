@@ -3,6 +3,7 @@
 Full history, newest first. The [README](README.md) keeps only the last 5
 entries; release artifacts live on the [Releases](../../releases) page.
 
+- **2.10.14** (Windows) — Markdown preview no longer fails with an "Invalid parameter" error when a local image makes the HTML exceed the WebView2 `NavigateToString` size cap: large Markdown pages (over 1M characters) are now served from the preview temp file, like the tree previews.
 - **2.10.13** (Windows) — The print now follows the preview zoom: zooming from the preview (Ctrl+Plus/Minus, Ctrl+wheel, pinch) drives the app zoom instead of the view-only browser zoom, and printing re-renders at the current size before opening the dialog.
 - **2.10.12** (Windows) — `.jsonc` files with comments or trailing commas now show the tree preview instead of an invalid-JSON error; plain `.json` stays strict.
 - **2.10.11** (Windows) — Word-wrap off now fully disables wrapping in every preview (Markdown, tree, grid) with horizontal scroll, and the View menu shows its checkmark; Edit/Preview icons are 2x in a rounded group; toolbar buttons are square with centered icons (disabled Save stays flat); invalid files show a rich error page (cause, position, fixes, actions); sample docs moved to `esempio/` with school data.
